@@ -2,8 +2,8 @@
 # Downloads the raw results CSVs into data-raw/ (git-ignored).
 set -e
 mkdir -p data-raw/fd
-curl -fsSL -o data-raw/EnglandLeagueResults.csv \
-  https://raw.githubusercontent.com/seanelvidge/England-football-results/main/EnglandLeagueResults.csv
+curl -fsSL -o data-raw/League_Results.csv \
+  https://raw.githubusercontent.com/seanelvidge/England-football-results/main/League_Results.csv
 curl -fsSL -o data-raw/england_nonleague.csv \
   https://raw.githubusercontent.com/jalapic/engsoccerdata/master/data-raw/england_nonleague.csv
 # National League from 2019/20 (football-data.co.uk), one file per season up to the current one.

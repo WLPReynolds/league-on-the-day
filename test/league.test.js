@@ -108,6 +108,23 @@ test('Accrington Stanley 1961/62: in the table before resigning, gone after', ()
   assert.ok(after.every((r) => r.p === 44));
 });
 
+test('Aldershot 1991/92: in the table before folding, gone after', () => {
+  const sd = load('1991-1992');
+  const div = sd.divisions.find((d) => d.name === 'Football League Fourth Division').id;
+  assert.ok(L.buildTable(sd, div, '1992-03-20').some((r) => r.team === 'Aldershot' && r.p === 36));
+  const after = L.buildTable(sd, div, '1992-05-31');
+  assert.ok(!after.some((r) => r.team === 'Aldershot'));
+  assert.equal(after.length, 22);
+  assert.ok(after.every((r) => r.p === 42), after.map((r) => `${r.team} ${r.p}`).join(', '));
+});
+
+test('1972/73: abandoned Blackburn v Chesterfield is dropped, the replay counts', () => {
+  const sd = load('1972-1973');
+  const b = sd.teams.indexOf('Blackburn Rovers'), c = sd.teams.indexOf('Chesterfield');
+  const games = sd.matches.filter((m) => m[2] === b && m[3] === c);
+  assert.deepEqual(games.map((m) => m[0]), [19730314]);
+});
+
 test('Leeds City 1919/20: record passes to Port Vale', () => {
   const sd = load('1919-1920');
   const div = sd.divisions.find((d) => d.name === 'Football League Second Division').id;
