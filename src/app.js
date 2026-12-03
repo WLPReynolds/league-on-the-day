@@ -2,10 +2,10 @@ import {
   buildTable, lastResult, teamDivision, seasonForDate, seasonNotes,
   toDateNum, dateNumToIso, ordinal, tieBreaker, positionTimeline, teamMatches, netAdjustment,
   divisionFinished, zoneLines,
-} from './league.js?v=1.0.14';
-import { seasonChart, historyChart } from './charts.js?v=1.0.14';
+} from './league.js?v=1.0.15';
+import { seasonChart, historyChart } from './charts.js?v=1.0.15';
 
-export const APP_VERSION = '1.0.14';
+export const APP_VERSION = '1.0.15';
 
 const $ = (id) => document.getElementById(id);
 const els = {

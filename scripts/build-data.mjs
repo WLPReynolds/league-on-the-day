@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Builds data/index.json and data/seasons/*.json from the raw results CSVs.
 //
-//   node scripts/build-data.mjs <EnglandLeagueResults.csv> <england_nonleague.csv>
+//   node scripts/build-data.mjs <League_Results.csv> <england_nonleague.csv>
 //
 // Sources
 //   Tiers 1–4: Sean Elvidge, England-football-results (github.com/seanelvidge/England-football-results),
@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const [leagueCsv, nonLeagueCsv] = process.argv.slice(2);
 if (!leagueCsv || !nonLeagueCsv) {
-  console.error('Usage: node scripts/build-data.mjs <EnglandLeagueResults.csv> <england_nonleague.csv>');
+  console.error('Usage: node scripts/build-data.mjs <League_Results.csv> <england_nonleague.csv>');
   process.exit(1);
 }
 
@@ -85,6 +85,8 @@ const EVENTS = {
     note: 'Wigan Borough resigned in October 1931 and their record was expunged.' }],
   '1961/1962': [{ type: 'expunge', team: 'Accrington Stanley', date: 19620306,
     note: 'Accrington Stanley resigned in March 1962 and their record was expunged.' }],
+  '1991/1992': [{ type: 'expunge', team: 'Aldershot', date: 19920325,
+    note: 'Aldershot were wound up and resigned from the League on 25 March 1992; their record was expunged.' }],
   '2020/2021': [{ type: 'expunge', team: 'Dover Athletic', date: 20210326,
     note: 'Dover Athletic stopped playing in January 2021; their National League record was expunged on 26 March 2021.' }],
 };
@@ -103,8 +105,24 @@ const add = (season, m) => {
   bySeason.get(season).push(m);
 };
 
+// The league file flags results that were struck from the official standings (Expunged = 1).
+// Where a club's whole record was expunged mid-season, an EVENTS entry above keeps its results
+// in the table until the day it went, so those rows are kept and the event does the removing.
+// In a season listed here the flagged results stay too, explained by a note. Any other flagged
+// result (e.g. a match later replayed) never counted, so it is dropped.
+const KEEP_EXPUNGED = new Set(['1939/1940']);
+const coveredByEvent = (r) => (EVENTS[r.Season] || [])
+  .some((e) => e.type === 'expunge' && (e.team === r.HomeTeam || e.team === r.AwayTeam));
+
 let n1 = 0;
+let expungedDropped = 0;
 for (const r of parseCsv(readFileSync(leagueCsv, 'utf8'))) {
+  if (r.Expunged === undefined) throw new Error('League file has no Expunged column — has its format changed?');
+  if (r.Expunged === '1' && !KEEP_EXPUNGED.has(r.Season) && !coveredByEvent(r)) {
+    console.log(`${r.Season}: dropped expunged result ${r.HomeTeam} v ${r.AwayTeam} (${r.Date})`);
+    expungedDropped++;
+    continue;
+  }
   add(r.Season, {
     date: parseInt(r.Date.replaceAll('-', ''), 10),
     division: r.Division,
@@ -114,6 +132,7 @@ for (const r of parseCsv(readFileSync(leagueCsv, 'utf8'))) {
   });
   n1++;
 }
+if (expungedDropped) console.log(`Dropped ${expungedDropped} expunged league results`);
 
 // engsoccerdata dates the August–December matches of the 2000/01 and 2001/02 Conference a
 // year late (e.g. 2001-08-19 for a match played on 2000-08-19). No season has matches from
