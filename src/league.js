@@ -270,6 +270,48 @@ export function teamMatches(seasonData, teamIdx) {
 }
 
 /**
+ * League games a team still has to play: [{ date, time, venue, opponent }].
+ *
+ * Every club plays every other in its division home and away, so what's left is worked out from
+ * the results. `dated` ([[yyyymmdd, "15:00"|null, home, away], ...]) then supplies dates where
+ * known. A game dated before the division's latest result evidently wasn't played that day, so
+ * its date is dropped. Dated games come first, in order; the rest (date: null) by opponent.
+ */
+export function remainingFixtures(seasonData, divisionId, teamIdx, dated = []) {
+  const { teams } = seasonData;
+  const gone = new Set((seasonData.events || []).map((e) => e.team));
+  if (gone.has(teamIdx)) return [];
+  const me = teams[teamIdx];
+  const opponents = new Set();
+  const played = new Set();
+  let latest = 0;
+  for (const [date, div, h, a] of seasonData.matches) {
+    if (div !== divisionId) continue;
+    latest = Math.max(latest, date);
+    for (const t of [h, a]) if (t !== teamIdx && !gone.has(t)) opponents.add(teams[t]);
+    if (h === teamIdx) played.add(`H|${teams[a]}`);
+    if (a === teamIdx) played.add(`A|${teams[h]}`);
+  }
+  const when = new Map();
+  for (const [date, time, home, away] of dated) {
+    if (home !== me && away !== me) continue;
+    const opponent = home === me ? away : home;
+    // In the opening days a club may not have a result yet, so take opponents from here too.
+    if (!gone.has(teams.indexOf(opponent))) opponents.add(opponent);
+    if (date >= latest) when.set(`${home === me ? 'H' : 'A'}|${opponent}`, { date, time });
+  }
+  const out = [];
+  for (const opponent of opponents) {
+    for (const venue of ['H', 'A']) {
+      const key = `${venue}|${opponent}`;
+      if (!played.has(key)) out.push({ date: null, time: null, ...when.get(key), venue, opponent });
+    }
+  }
+  return out.sort((x, y) => (x.date ?? 99999999) - (y.date ?? 99999999) || x.opponent.localeCompare(y.opponent)
+    || y.venue.localeCompare(x.venue));
+}
+
+/**
  * Stacks a season's divisions into one "overall position" scale for the history graph:
  * tier 1 takes places 1..n1, tier 2 the next n2, and so on. Parallel divisions in a tier
  * (Third Division North/South) share a band as tall as the bigger of them.

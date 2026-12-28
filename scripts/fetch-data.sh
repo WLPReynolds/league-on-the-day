@@ -16,4 +16,13 @@ while [ "$y" -le "$year" ]; do
     || echo "No National League file for $code yet"
   y=$((y + 1))
 done
+# Fixture dates for the current season (openfootball, public domain). Not every division has a file,
+# and the app copes without them, so a missing one is never an error.
+rm -rf data-raw/of
+mkdir -p data-raw/of
+season=$(printf '%d-%02d' "$year" $(((year + 1) % 100)))
+for f in 1-premierleague 2-championship 3-league1 4-league2 5-nationalleague; do
+  curl -fsSL -o "data-raw/of/$f.txt" "https://raw.githubusercontent.com/openfootball/england/master/$season/$f.txt" \
+    || echo "No $season fixtures file for $f"
+done
 echo "Downloaded to data-raw/"

@@ -212,6 +212,10 @@ table.results td.ha { color: var(--muted); }
 table.results td.sc { white-space: nowrap; }
 table.results tbody tr { cursor: pointer; }
 table.results tbody tr:hover td { background: var(--green-soft); }
+table.results .fixtures tr { cursor: default; }
+table.results .fixtures tr:hover td { background: transparent; }
+table.results .section th { padding: 18px 4px 6px; font: 700 1.1rem var(--font); color: var(--ink); text-transform: none; }
+table.results .fixtures td.sc { color: var(--muted); }
 .seasons { margin: 8px 0; }
 .seasons summary { cursor: pointer; font-weight: 600; color: var(--green); padding: 8px 0; }
 
