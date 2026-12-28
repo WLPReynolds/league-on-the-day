@@ -1,11 +1,11 @@
 import {
   buildTable, lastResult, teamDivision, seasonForDate, seasonNotes,
   toDateNum, dateNumToIso, ordinal, tieBreaker, positionTimeline, teamMatches, netAdjustment,
-  divisionFinished, zoneLines,
-} from './league.js?v=1.0.15';
-import { seasonChart, historyChart } from './charts.js?v=1.0.15';
+  divisionFinished, zoneLines, remainingFixtures,
+} from './league.js?v=1.0.16';
+import { seasonChart, historyChart } from './charts.js?v=1.0.16';
 
-export const APP_VERSION = '1.0.15';
+export const APP_VERSION = '1.0.16';
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -47,6 +47,22 @@ async function loadSeason(entry) {
     }));
   }
   return seasonCache.get(entry.file);
+}
+
+/** Fixture dates for the latest season. Without them the fixtures are still listed, undated. */
+let fixturesData = null;
+async function loadFixtures(season) {
+  fixturesData ||= fetch('data/fixtures.json').then((r) => {
+    if (!r.ok) throw new Error("Couldn't load the fixtures");
+    return r.json();
+  });
+  try {
+    const f = await fixturesData;
+    return f.season === season ? f.fixtures : [];
+  } catch {
+    fixturesData = null; // try again next time
+    return [];
+  }
 }
 
 /** Case-insensitive team lookup; also accepts a unique partial match ("Plymouth"). */
@@ -145,6 +161,10 @@ async function show() {
   const opts = { includeDate: state.include };
   const last = await findLastResult(state.team, seasonIdx, state.date, state.include);
 
+  // Only the latest season can have games left to play.
+  const fixtures = div !== null && seasonIdx === index.seasons.length - 1
+    ? remainingFixtures(sd, div, teamIdx, await loadFixtures(sd.season)) : [];
+
   // Which point in time the tables describe.
   const d = toDateNum(state.date);
   let context;
@@ -218,6 +238,7 @@ async function show() {
   state.sd = sd;
   state.teamIdx = teamIdx;
   state.seasonIdx = seasonIdx;
+  state.fixtures = fixtures;
   state.seasonPick = null;
   state.histPick = null;
   renderDivisions();
@@ -429,14 +450,31 @@ function renderResults() {
       <td class="sc"><span class="res res-${mt.outcome}">${mt.outcome}</span> ${mt.for}–${mt.against}</td>
       <td class="n">${posOn.get(mt.date) ? ordinal(posOn.get(mt.date).pos) : ''}</td>
     </tr>`).join('');
+  const { fixtures } = state;
+  const undated = fixtures.filter((f) => f.date === null).length;
+  const fixtureRows = fixtures.map((f) => `
+    <tr>
+      <td class="dt">${f.date ? shortDate(f.date) : 'Date TBC'}</td>
+      <td class="ha">${f.venue}</td>
+      <td class="t"><button type="button" class="link" data-team="${esc(f.opponent)}">${esc(f.opponent)}</button></td>
+      <td class="sc" colspan="2">${f.time ?? ''}</td>
+    </tr>`).join('');
+  const fixtureNote = [
+    undated < fixtures.length ? 'Dates and kick-off times can change, and may not show the latest moves.' : '',
+    undated === fixtures.length ? "Dates aren't available for this division, so games are listed by opponent."
+      : undated ? "Date TBC: postponed, or the new date isn't in the data yet." : '',
+  ].filter(Boolean).join(' ');
   els.results.innerHTML = `
     <h3 class="divname">${esc(state.team)} ${shortSeason(sd.season)}</h3>
-    <p class="sub">${esc(sd.divisions[ownDivision].name)} · P ${matches.length} · W ${tally.W} D ${tally.D} L ${tally.L}.
+    <p class="sub">${esc(sd.divisions[ownDivision].name)} · P ${matches.length} · W ${tally.W} D ${tally.D} L ${tally.L}${fixtures.length ? ` · ${fixtures.length} to play` : ''}.
       Tap a game for the table that day, or a club's name to switch to them.</p>
     <div class="scroll"><table class="results">
       <thead><tr><th class="dt">Date</th><th class="ha"></th><th class="t">Opponent</th><th class="sc">Score</th><th class="n">Pos</th></tr></thead>
       <tbody>${rows}</tbody>
-    </table></div>`;
+      ${fixtures.length ? `<tbody class="fixtures">
+        <tr class="section"><th colspan="5" scope="rowgroup">Fixtures</th></tr>${fixtureRows}</tbody>` : ''}
+    </table></div>
+    ${fixtures.length ? `<p class="footnote">${fixtureNote}</p>` : ''}`;
 }
 
 // History graph -----------------------------------------------------------------------------

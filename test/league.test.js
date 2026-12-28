@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as L from '../src/league.js';
+import { parseFixtures, matchClub } from '../scripts/fixtures.mjs';
 
 const load = (s) => JSON.parse(readFileSync(new URL(`../data/seasons/${s}.json`, import.meta.url)));
 const index = JSON.parse(readFileSync(new URL('../data/index.json', import.meta.url)));
@@ -273,6 +274,65 @@ test('National League from football-data.co.uk', () => {
     assert.ok(index.teams[club].some(([s, d]) => index.seasons[s].divisions[d].tier === 5 && parseInt(index.seasons[s].season, 10) >= 2019), club);
   }
   assert.ok(!index.teams['Stockport'] && !index.teams['Oldham']);
+});
+
+test('remaining fixtures: worked out from results, dated where known', () => {
+  const sd = {
+    season: '2026/2027', teams: ['A', 'B', 'C', 'X'],
+    matches: [[20260801, 0, 0, 1, 1, 0], [20260808, 0, 2, 0, 0, 0], [20260810, 1, 3, 1, 0, 0]],
+  };
+  const list = (dated) => L.remainingFixtures(sd, 0, 0, dated).map((f) => [f.date, f.time, f.venue, f.opponent]);
+  assert.deepEqual(list(), [[null, null, 'A', 'B'], [null, null, 'H', 'C']]);
+  assert.deepEqual(list([[20260901, '15:00', 'A', 'C'], [20260801, '15:00', 'A', 'B'], [20260805, null, 'B', 'A']]), [
+    [20260901, '15:00', 'H', 'C'], // played games never come back
+    [null, null, 'A', 'B'],        // its date has passed without a result
+  ]);
+  // A club that dropped out has no fixtures, and nobody still has to play it.
+  const out = { ...sd, events: [{ type: 'expunge', team: 1, date: 20260809 }] };
+  assert.deepEqual(L.remainingFixtures(out, 0, 1), []);
+  assert.deepEqual(L.remainingFixtures(out, 0, 0).map((f) => f.opponent), ['C']);
+});
+
+test('openfootball files: dates, shared times, years and club names', () => {
+  const { season, games } = parseFixtures(`= English Premier League 2026/27
+
+# Date       Fri Aug 21 2026 - Sun May 30 2027 (282d)
+
+▪ Matchday 1
+  Fri Aug 21 2026
+    20:00  Arsenal FC              v Coventry City FC         3-0 (2-0)
+  Sat Jan 2
+    12:30  Brighton & Hove Albion FC v Manchester United FC
+           Hull City AFC           v AFC Bournemouth
+  Sun Jan 3
+           Everton FC              v Fulham FC
+`);
+  assert.equal(season, '2026/2027');
+  assert.deepEqual(games.map((g) => [g.date, g.time, g.home, g.away]), [
+    [20260821, '20:00', 'Arsenal FC', 'Coventry City FC'],
+    [20270102, '12:30', 'Brighton & Hove Albion FC', 'Manchester United FC'],
+    [20270102, '12:30', 'Hull City AFC', 'AFC Bournemouth'],
+    [20270103, null, 'Everton FC', 'Fulham FC'],
+  ]);
+  assert.equal(matchClub('AFC Bournemouth', ['Bournemouth Town', 'AFC Bournemouth']), 'AFC Bournemouth');
+  assert.equal(matchClub('Hull City AFC', ['Hull City']), 'Hull City');
+  assert.equal(matchClub('Nobody FC', ['Hull City']), null);
+});
+
+test('every club in the current season has a full set of games, played plus to play', () => {
+  const entry = index.seasons.at(-1);
+  const sd = load(entry.season.replace('/', '-'));
+  const f = JSON.parse(readFileSync(new URL('../data/fixtures.json', import.meta.url)));
+  const dated = f.season === entry.season ? f.fixtures : [];
+  for (const d of sd.divisions) {
+    const clubs = [...new Set(sd.matches.filter((m) => m[1] === d.id).flatMap((m) => [m[2], m[3]]))];
+    // Skip the opening weeks, when some clubs may have no result yet, so this can't block an update.
+    if (sd.events.length || sd.matches.filter((m) => m[1] === d.id).length < clubs.length * 3) continue;
+    for (const t of clubs) {
+      const total = L.teamMatches(sd, t).length + L.remainingFixtures(sd, d.id, t, dated).length;
+      assert.equal(total, (clubs.length - 1) * 2, sd.teams[t]);
+    }
+  }
 });
 
 test('version is the same everywhere', () => {
